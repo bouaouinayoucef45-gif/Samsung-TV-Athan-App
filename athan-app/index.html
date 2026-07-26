@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Live Athan Widget</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; }
+    body { background: #0f172a; color: #fff; display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 12px; }
+    .widget-container { background: #1e293b; border-radius: 16px; padding: 20px; width: 100%; max-width: 320px; box-shadow: 0 10px 25px rgba(0,0,0,0.5); border: 1px solid #334155; text-align: center; }
+    .location-info { font-size: 0.85rem; color: #94a3b8; margin-bottom: 4px; }
+    .hijri-date { font-size: 0.8rem; color: #38bdf8; margin-bottom: 16px; font-weight: 500; }
+    .next-prayer-box { background: linear-gradient(135deg, #0284c7, #0369a1); border-radius: 12px; padding: 12px; margin-bottom: 16px; }
+    .next-label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 1px; color: #bae6fd; }
+    .next-name { font-size: 1.5rem; font-weight: 700; margin: 2px 0; }
+    .countdown { font-size: 1rem; font-weight: 600; color: #f0f9ff; }
+    .prayer-list { display: flex; flex-direction: column; gap: 8px; }
+    .prayer-item { display: flex; justify-content: space-between; padding: 8px 12px; background: #0f172a; border-radius: 8px; font-size: 0.9rem; border: 1px solid transparent; }
+    .prayer-item.active { border-color: #38bdf8; background: #1e3a8a; }
+    .prayer-name { font-weight: 500; }
+    .prayer-time { color: #cbd5e1; font-weight: 600; }
+  </style>
+</head>
+<body>
+
+  <div class="widget-container">
+    <div id="location" class="location-info">Detecting location...</div>
+    <div id="hijri" class="hijri-date">---</div>
+
+    <div class="next-prayer-box">
+      <div class="next-label">Next Athan</div>
+      <div id="next-name" class="next-name">---</div>
+      <div id="countdown" class="countdown">00:00:00</div>
+    </div>
+
+    <div class="prayer-list" id="prayer-list">
+      <div class="prayer-item" id="item-Fajr"><span class="prayer-name">Fajr</span><span class="prayer-time" id="time-Fajr">--:--</span></div>
+      <div class="prayer-item" id="item-Dhuhr"><span class="prayer-name">Dhuhr</span><span class="prayer-time" id="time-Dhuhr">--:--</span></div>
+      <div class="prayer-item" id="item-Asr"><span class="prayer-name">Asr</span><span class="prayer-time" id="time-Asr">--:--</span></div>
+      <div class="prayer-item" id="item-Maghrib"><span class="prayer-name">Maghrib</span><span class="prayer-time" id="time-Maghrib">--:--</span></div>
+      <div class="prayer-item" id="item-Isha"><span class="prayer-name">Isha</span><span class="prayer-time" id="time-Isha">--:--</span></div>
+    </div>
+  </div>
+
+  <script>
+    let timesData = {};
+
+    function init() {
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => fetchTimes(pos.coords.latitude, pos.coords.longitude),
+          () => fetchTimesByIP()
+        );
+      } else {
+        fetchTimesByIP();
+      }
+    }
+
+    async function fetchTimesByIP() {
+      try {
+        const res = await fetch('https://ipapi.co/json/');
+        const data = await res.json();
+        fetchTimes(data.latitude, data.longitude, `${data.city}, ${data.country_code}`);
+      } catch (e) {
+        // Default backup: Mecca coordinates
+        fetchTimes(21.4225, 39.8262, "Makkah");
+      }
+    }
+
+    async function fetchTimes(lat, lng, locName = null) {
+      try {
+        const res = await fetch(`https://api.aladhan.com/v1/timings?latitude=${lat}&longitude=${lng}&method=2`);
+        const json = await res.json();
+        const data = json.data;
+
+        document.getElementById('hijri').innerText = `${data.date.hijri.day} ${data.date.hijri.month.en} ${data.date.hijri.year} AH`;
+        document.getElementById('location').innerText = locName || `${data.meta.timezone}`;
+
+        timesData = {
+          Fajr: data.timings.Fajr,
+          Dhuhr: data.timings.Dhuhr,
+          Asr: data.timings.Asr,
+          Maghrib: data.timings.Maghrib,
+          Isha: data.timings.Isha
+        };
+
+        for (const [key, val] of Object.entries(timesData)) {
+          const el = document.getElementById(`time-${key}`);
+          if (el) el.innerText = val;
+        }
+
+        updateCountdown();
+        setInterval(updateCountdown, 1000);
+      } catch (err) {
+        document.getElementById('location').innerText = "Unable to load times";
+      }
+    }
+
+    function updateCountdown() {
+      if (!timesData.Fajr) return;
+
+      const now = new Date();
+      const prayerNames = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
+      let nextPrayer = null;
+      let nextTimeDate = null;
+
+      for (let name of prayerNames) {
+        const [hours, minutes] = timesData[name].split(':').map(Number);
+        const pDate = new Date();
+        pDate.setHours(hours, minutes, 0, 0);
+
+        if (pDate > now) {
+          nextPrayer = name;
+          nextTimeDate = pDate;
+          break;
+        }
+      }
+
+      // If all prayers passed today, next is tomorrow's Fajr
+      if (!nextPrayer) {
+        nextPrayer = "Fajr";
+        const [hours, minutes] = timesData["Fajr"].split(':').map(Number);
+        nextTimeDate = new Date();
+        nextTimeDate.setDate(nextTimeDate.getDate() + 1);
+        nextTimeDate.setHours(hours, minutes, 0, 0);
+      }
+
+      document.getElementById('next-name').innerText = nextPrayer;
+
+      // Highlight active next prayer row
+      prayerNames.forEach(p => {
+        const el = document.getElementById(`item-${p}`);
+        if (el) el.classList.toggle('active', p === nextPrayer);
+      });
+
+      // Calculate countdown
+      const diff = nextTimeDate - now;
+      const hrs = Math.floor(diff / 3600000).toString().padStart(2, '0');
+      const mins = Math.floor((diff % 3600000) / 60000).toString().padStart(2, '0');
+      const secs = Math.floor((diff % 60000) / 1000).toString().padStart(2, '0');
+
+      document.getElementById('countdown').innerText = `${hrs}:${mins}:${secs}`;
+    }
+
+    init();
+  </script>
+</body>
+</html>

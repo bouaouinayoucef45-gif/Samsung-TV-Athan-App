@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<widget xmlns="http://www.w3.org/ns/widgets" 
+        xmlns:tizen="http://tizen.org/ns/widgets" 
+        id="http://yourdomain/AthanWidget" 
+        version="1.0.0" 
+        height="1080" 
+        width="1920">
+        
+    <name>Live Athan</name>
+    <content src="index.html"/>
+    <icon src="icon.png"/>
+
+    <!-- Samsung Tizen TV Profile Declaration -->
+    <tizen:profile name="tv-samsung"/>
+    
+    <!-- Required permissions to access internet for prayer time APIs -->
+    <tizen:privilege name="http://tizen.org/privilege/internet"/>
+    <tizen:privilege name="http://tizen.org/privilege/location"/>
+
+    <access origin="*" subdomains="true"/>
+    <tizen:setting screen-orientation="landscape" context-menu="enable" background-support="disable"/>
+</widget>
